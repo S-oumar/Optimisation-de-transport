@@ -27,7 +27,7 @@ POINTS = {
 delta = 20
 avance_max=30
 vitesse = 30 
-Q=2
+Q=1
 file_attente = 2 
 
 def hhmm(minutes):
