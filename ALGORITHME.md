@@ -366,7 +366,7 @@ L'attente devient nulle : plutôt que de faire patienter un camion dans la file,
 **Étape 1 — choix des paires :**
 
 ```
-paires = []
+paires = []                                   # chaque paire est un dictionnaire : depart, second, gain, poids
 pour chaque couple (i, j) :
     ecart = |HRDV_i − HRDV_j|
     si ecart ≤ ecart_max   et   D[i][j] ≤ dist_max :
@@ -410,6 +410,8 @@ minimiser  1000 × sum(r.values()) + sum(w.values())
 | 2 | OPTIMAL | attente 0 min, retard 170 min (3 ou 4 tournées en retard selon l'exécution) |
 
 Comme en version 6, l'attente est nulle : le modèle préfère retarder une tournée plutôt que de la laisser dans la file. Le retard total est stable ; le nombre de tournées en retard peut varier.
+
+**Comparaison avec la version PuLP d'Anas :** l'étape 1 donne le même résultat (mêmes 4 paires, 12 tournées, 27,1 km économisés). L'étape 2 donne d'autres chiffres, car le modèle est plus simple : il suit la version 6. Anas ajoute des règles (vitesse 50 km/h, ouverture 08:00, départ pas avant 08:00, attente avant le départ, reprogrammation avec retard maximal, fermeture à 20:00) et obtient 130 min d'attente et 386 min de retard. Les deux planning ne se comparent donc pas.
 
 **Limites :** tournées de 2 points au plus ; seuils (8 km, 50 min) et `lam` fixés à la main ; pour deux points de la même commune, la distance est un minorant (jusqu'à 0,1 km), ce qui rend la mutualisation optimiste.
 

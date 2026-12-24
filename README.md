@@ -225,6 +225,10 @@ Le script fait deux étapes, chacune résolue par CP-SAT :
 
 Le retard total est stable d'une exécution à l'autre. Le nombre de tournées en retard peut varier, car plusieurs plannings ont le même optimum.
 
+**Comparaison avec la version PuLP d'Anas :**
+- **Étape 1 (paires) : identique.** Mêmes 4 paires, 12 tournées, 27,1 km économisés.
+- **Étape 2 (planning) : résultats différents, car le modèle est plus simple.** Ici le planning suit la version 6 (vitesse 30 km/h, ouverture 06:00, retard pénalisé). La version d'Anas ajoute d'autres règles (vitesse 50 km/h, ouverture 08:00, départ pas avant 08:00, attente avant le départ, reprogrammation avec retard maximal, fermeture à 20:00). Ses chiffres (attente 130 min, retard 386 min) ne sont donc pas comparables aux nôtres.
+
 **Limites :**
 - Une tournée compte au plus 2 points.
 - Les seuils (8 km, 50 min) et le poids 0,1 sont choisis à la main.
