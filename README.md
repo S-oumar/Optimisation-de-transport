@@ -207,23 +207,23 @@ Le poids 1000 fait qu'une minute de retard coûte autant que 1000 minutes d'atte
 
 ## Extension — mutualisation des tournées : `mutualisation.py`
 
-Jusqu'ici, chaque point de collecte est servi par son propre véhicule. Ici, deux points proches peuvent être servis par **un seul véhicule** qui passe par le premier, puis par le second, avant d'arriver à l'entrepôt. Cette extension traduit en CP-SAT la démarche réalisée en PuLP par Anas Benfaris, et utilise ses distances entre points (calculées à partir des coordonnées GPS des communes), stockées dans `distances_inter_points.csv`.
+Jusqu'ici, chaque point de collecte est servi par son propre véhicule. Ici, deux points proches peuvent être servis par **un seul véhicule** qui passe par le premier, puis par le second, avant d'arriver à l'entrepôt. Le script reprend l'idée du travail fait en PuLP par Anas Benfaris, et utilise ses distances entre points (calculées à partir des coordonnées GPS des communes), stockées dans `distances_inter_points.csv`.
 
-**Données :** 16 points (p1 à p15 et p18) du 26 mai 2026, avec le rendez-vous `HRDV`, la distance à l'entrepôt `km` et l'attente avant le départ `attente_aller`.
+**Données :** 16 points (p1 à p15 et p18) du 26 mai 2026, avec le rendez-vous `HRDV` et la distance à l'entrepôt `km`.
 
 Le script fait deux étapes, chacune résolue par CP-SAT :
 
-1. **Choix des paires.** Une paire de points est candidate si leurs rendez-vous sont distants d'au plus 50 min (`avance_max + retard_max`) et si les points sont à moins de 8 km l'un de l'autre. Le véhicule part du point le plus éloigné de l'entrepôt. Une variable booléenne par paire, chaque point dans au plus une paire (`add_at_most_one`), et on maximise le gain en km diminué de `0,1 × écart des rendez-vous`.
-2. **Planning des tournées.** Chaque tournée (1 ou 2 points) est planifiée sur le quai comme dans la version 6 : arrivée `a`, début de déchargement `s`, attente `w`, retard `r`. Une tournée de 2 points décharge pendant `2 × delta`. Un rendez-vous peut être reprogrammé (booléen `repro`) : le retard autorisé passe alors de 20 à 500 min, mais l'arrivée est imposée. L'objectif est `attente + 0,01 × retard`.
+1. **Choix des paires.** Une paire de points est candidate si leurs rendez-vous sont distants d'au plus 50 min et si les points sont à moins de 8 km l'un de l'autre. Le véhicule part du point le plus éloigné de l'entrepôt. Une variable booléenne par paire, chaque point dans au plus une paire (`add_at_most_one`), et on maximise le gain en km diminué de `0,1 × écart des rendez-vous`.
+2. **Planning des tournées.** Même modèle que la version 6 (`a`, `s`, `w`, `r`, un quai, file d'attente de 2, objectif `1000 × retard + attente`), avec une tournée à la place d'un point. Une tournée de 2 points occupe le quai `2 × delta`, et son retard se mesure par rapport au dernier rendez-vous de la tournée. Les tournées sont des listes de points : `["p3", "p11"]`, `["p1"]`…
 
-**Résultats** (Q = 1) :
+**Résultats** (Q = 1, vitesse 30 km/h) :
 
 | Étape | Statut | Résultat |
 |---|---|---|
 | 1 — paires | OPTIMAL | 4 paires : p3+p11, p4+p6, p8+p15, p13+p10 → 12 tournées pour 16 points, **27,1 km économisés** |
-| 2 — planning | OPTIMAL | attente totale **130 min**, retard total **386 min** (objectif 133,86) |
+| 2 — planning | OPTIMAL | attente totale **0 min**, retard total **170 min** (3 ou 4 tournées en retard selon l'exécution) |
 
-Les totaux sont identiques à ceux de la version PuLP. Le détail des horaires par tournée peut varier d'une exécution à l'autre (plusieurs plannings ont le même objectif optimal), mais pas les totaux.
+Le retard total est stable d'une exécution à l'autre. Le nombre de tournées en retard peut varier, car plusieurs plannings ont le même optimum.
 
 **Limites :**
 - Une tournée compte au plus 2 points.

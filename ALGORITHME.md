@@ -361,58 +361,55 @@ L'attente devient nulle : plutôt que de faire patienter un camion dans la file,
 
 **Ce qui change :** un véhicule peut servir deux points proches : il part du point le plus éloigné de l'entrepôt, passe par l'autre, puis va à l'entrepôt. Le problème se résout en deux modèles CP-SAT successifs.
 
-**Données :** 16 points (p1 à p15, p18) du 26 mai 2026, avec `HRDV`, `km` (distance à l'entrepôt) et `attente_aller` (attente avant le départ). Les distances entre points viennent de `distances_inter_points.csv`. Elles sont calculées à partir des coordonnées GPS des communes (distance à vol d'oiseau × 1,3), encadrées par `|d_i − d_j| ≤ D_ij ≤ d_i + d_j`.
+**Données :** 16 points (p1 à p15, p18) du 26 mai 2026, avec `HRDV` et `km` (distance à l'entrepôt). Les distances entre points viennent de `distances_inter_points.csv`, calculées par Anas à partir des coordonnées GPS des communes (distance à vol d'oiseau × 1,3, encadrée par `|d_i − d_j| ≤ D_ij ≤ d_i + d_j`).
 
 **Étape 1 — choix des paires :**
 
 ```
 paires = []
 pour chaque couple (i, j) :
-    écart = |HRDV_i − HRDV_j|
-    si écart ≤ avance_max + retard_max   et   D[i][j] ≤ seuil_km :
+    ecart = |HRDV_i − HRDV_j|
+    si ecart ≤ ecart_max   et   D[i][j] ≤ dist_max :
         départ = le point avec le plus grand km ; second = l'autre
         gain  = km[départ] − D[i][j]                  # km économisés
-        poids = gain − lam × écart
+        poids = gain − lam × ecart
 
 x[k] ∈ {0, 1}  pour chaque paire k
 pour chaque point p : Σ x[k] (paires contenant p) ≤ 1
 maximiser  Σ poids[k] × x[k]
 
-tournées = paires choisies + un point seul pour les autres
+tours = paires choisies + un point seul pour les autres
 ```
 
 Contrôles du script : aucun point oublié ou en double, et les km économisés valent la somme des gains.
 
-**Étape 2 — planning des tournées :** même schéma que la version 6, avec une tournée à la place d'un point.
+**Étape 2 — planning des tournées :** même modèle que la version 6, avec une tournée à la place d'un point.
 
 ```
-pour chaque tournée t :
-    tc_min, tc_max = plus petit et plus grand HRDV de la tournée
-    trajet = ⌈ km_tournée / vitesse × 60 ⌉
-    a = dép + trajet + attente_aller            # arrivée
-    a ≥ tc_min − avance_max,  ouverture ≤ a ≤ fermeture,  dép ≥ depart_min
-    s ≥ a ;  w = s − a ;  r = s − tc_max ;  r ≤ retard_repro
-    r ≤ retard_max            seulement si repro[t] = 0
-    a = max(tc_max, depart_min + trajet + attente_aller)   seulement si repro[t] = 1
-    quai : intervalle de durée delta × nb_points commençant en s
-    attente : intervalle [a, s)
+Q = 1
+pour chaque tournée i (liste de points t) :
+    hr = HRDV des points de t
+    a[i] ∈ [max(ouverture, min(hr) − avance_max), 1440]
+    s[i], w[i], r[i] ∈ [0, 1440]
+    contrainte  r[i] = s[i] − max(hr)          # retard par rapport au dernier HRDV
+    contrainte  s[i] ≥ a[i]  ;  w[i] = s[i] − a[i]
+    quai    : intervalle de durée delta × len(t) commençant en s[i]
+    attente : intervalle [a[i], s[i])
 
 Σ quais ≤ Q ;  Σ attentes ≤ file_attente
-minimiser  100 × Σw + 1 × Σ retard_point        # poids 0,01 × 100
+minimiser  1000 × sum(r.values()) + sum(w.values())
 ```
 
-`retard_point` est le retard de chaque point par rapport à son propre `HRDV`. Les poids sont multipliés par 100 pour rester entiers.
-
-**Paramètres :** vitesse 50 km/h, `delta = 20`, `avance_max = 30`, `retard_max = 20`, `retard_repro = 500`, ouverture 08:00, fermeture 20:00, `Q = 1`, file ≤ 2, `seuil_km = 8`, `lam = 0,1`.
+**Paramètres :** `delta = 20`, `avance_max = 30`, `vitesse = 30`, `ouverture = 360`, `Q = 1`, `file_attente = 2`, `ecart_max = 50`, `dist_max = 8`, `lam = 0,1`.
 
 **Résultats** (Q = 1) :
 
 | Étape | Statut | Résultat |
 |---|---|---|
 | 1 | OPTIMAL | 4 paires : p3+p11, p4+p6, p8+p15, p13+p10 ; 12 tournées ; 27,1 km économisés |
-| 2 | OPTIMAL | attente 130 min, retard 386 min, objectif 133,86 |
+| 2 | OPTIMAL | attente 0 min, retard 170 min (3 ou 4 tournées en retard selon l'exécution) |
 
-Les totaux sont identiques à ceux du modèle PuLP équivalent. Plusieurs plannings partagent le même optimum : les horaires par tournée peuvent changer d'une exécution à l'autre, pas les totaux.
+Comme en version 6, l'attente est nulle : le modèle préfère retarder une tournée plutôt que de la laisser dans la file. Le retard total est stable ; le nombre de tournées en retard peut varier.
 
 **Limites :** tournées de 2 points au plus ; seuils (8 km, 50 min) et `lam` fixés à la main ; pour deux points de la même commune, la distance est un minorant (jusqu'à 0,1 km), ce qui rend la mutualisation optimiste.
 
