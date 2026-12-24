@@ -355,6 +355,69 @@ L'attente devient nulle : plutôt que de faire patienter un camion dans la file,
 
 ---
 
+### Extension — mutualisation des tournées
+
+**Fichier :** `mutualisation.py` (données de distances : `distances_inter_points.csv`)
+
+**Ce qui change :** un véhicule peut servir deux points proches : il part du point le plus éloigné de l'entrepôt, passe par l'autre, puis va à l'entrepôt. Le problème se résout en deux modèles CP-SAT successifs.
+
+**Données :** 16 points (p1 à p15, p18) du 26 mai 2026, avec `HRDV`, `km` (distance à l'entrepôt) et `attente_aller` (attente avant le départ). Les distances entre points viennent de `distances_inter_points.csv`. Elles sont calculées à partir des coordonnées GPS des communes (distance à vol d'oiseau × 1,3), encadrées par `|d_i − d_j| ≤ D_ij ≤ d_i + d_j`.
+
+**Étape 1 — choix des paires :**
+
+```
+paires = []
+pour chaque couple (i, j) :
+    écart = |HRDV_i − HRDV_j|
+    si écart ≤ avance_max + retard_max   et   D[i][j] ≤ seuil_km :
+        départ = le point avec le plus grand km ; second = l'autre
+        gain  = km[départ] − D[i][j]                  # km économisés
+        poids = gain − lam × écart
+
+x[k] ∈ {0, 1}  pour chaque paire k
+pour chaque point p : Σ x[k] (paires contenant p) ≤ 1
+maximiser  Σ poids[k] × x[k]
+
+tournées = paires choisies + un point seul pour les autres
+```
+
+Contrôles du script : aucun point oublié ou en double, et les km économisés valent la somme des gains.
+
+**Étape 2 — planning des tournées :** même schéma que la version 6, avec une tournée à la place d'un point.
+
+```
+pour chaque tournée t :
+    tc_min, tc_max = plus petit et plus grand HRDV de la tournée
+    trajet = ⌈ km_tournée / vitesse × 60 ⌉
+    a = dép + trajet + attente_aller            # arrivée
+    a ≥ tc_min − avance_max,  ouverture ≤ a ≤ fermeture,  dép ≥ depart_min
+    s ≥ a ;  w = s − a ;  r = s − tc_max ;  r ≤ retard_repro
+    r ≤ retard_max            seulement si repro[t] = 0
+    a = max(tc_max, depart_min + trajet + attente_aller)   seulement si repro[t] = 1
+    quai : intervalle de durée delta × nb_points commençant en s
+    attente : intervalle [a, s)
+
+Σ quais ≤ Q ;  Σ attentes ≤ file_attente
+minimiser  100 × Σw + 1 × Σ retard_point        # poids 0,01 × 100
+```
+
+`retard_point` est le retard de chaque point par rapport à son propre `HRDV`. Les poids sont multipliés par 100 pour rester entiers.
+
+**Paramètres :** vitesse 50 km/h, `delta = 20`, `avance_max = 30`, `retard_max = 20`, `retard_repro = 500`, ouverture 08:00, fermeture 20:00, `Q = 1`, file ≤ 2, `seuil_km = 8`, `lam = 0,1`.
+
+**Résultats** (Q = 1) :
+
+| Étape | Statut | Résultat |
+|---|---|---|
+| 1 | OPTIMAL | 4 paires : p3+p11, p4+p6, p8+p15, p13+p10 ; 12 tournées ; 27,1 km économisés |
+| 2 | OPTIMAL | attente 130 min, retard 386 min, objectif 133,86 |
+
+Les totaux sont identiques à ceux du modèle PuLP équivalent. Plusieurs plannings partagent le même optimum : les horaires par tournée peuvent changer d'une exécution à l'autre, pas les totaux.
+
+**Limites :** tournées de 2 points au plus ; seuils (8 km, 50 min) et `lam` fixés à la main ; pour deux points de la même commune, la distance est un minorant (jusqu'à 0,1 km), ce qui rend la mutualisation optimiste.
+
+---
+
 ## 5. Récapitulatif
 
 | Version | Fichier | Camions | Borne d'arrivée `a` | Contrainte sur le déchargement `s` | Occupation du quai | Objectif | Q = 1 | Q = 2 | Q = 3 |
@@ -382,6 +445,10 @@ Les résultats sont donnés en minutes. Les versions 1–2 et 3–6 n'utilisent 
 | intervalle `[début, fin)` de durée variable | `m.new_interval_var(début, durée, fin, "nom")` |
 | intervalle de durée fixe | `m.new_fixed_size_interval_var(début, durée, "nom")` |
 | « au plus K intervalles actifs à la fois » | `m.add_cumulative(intervalles, [1] * n, K)` |
+| variable booléenne (paire retenue ou non) | `m.new_bool_var("nom")` |
+| « au plus un » parmi des booléens | `m.add_at_most_one(liste)` |
+| contrainte active seulement si un booléen vaut 1 | `m.add(...).only_enforce_if(b)` (ou `b.negated()`) |
+| maximiser une expression | `m.maximize(expr)` |
 | minimiser une expression | `m.minimize(expr)` |
 | résoudre | `solveur = cp_model.CpSolver()` puis `statut = solveur.solve(m)` |
 | tester le statut | `statut in (cp_model.OPTIMAL, cp_model.FEASIBLE)` |

@@ -205,6 +205,33 @@ Le poids 1000 fait qu'une minute de retard coûte autant que 1000 minutes d'atte
 
 ---
 
+## Extension — mutualisation des tournées : `mutualisation.py`
+
+Jusqu'ici, chaque point de collecte est servi par son propre véhicule. Ici, deux points proches peuvent être servis par **un seul véhicule** qui passe par le premier, puis par le second, avant d'arriver à l'entrepôt. Cette extension traduit en CP-SAT la démarche réalisée en PuLP par Anas Benfaris, et utilise ses distances entre points (calculées à partir des coordonnées GPS des communes), stockées dans `distances_inter_points.csv`.
+
+**Données :** 16 points (p1 à p15 et p18) du 26 mai 2026, avec le rendez-vous `HRDV`, la distance à l'entrepôt `km` et l'attente avant le départ `attente_aller`.
+
+Le script fait deux étapes, chacune résolue par CP-SAT :
+
+1. **Choix des paires.** Une paire de points est candidate si leurs rendez-vous sont distants d'au plus 50 min (`avance_max + retard_max`) et si les points sont à moins de 8 km l'un de l'autre. Le véhicule part du point le plus éloigné de l'entrepôt. Une variable booléenne par paire, chaque point dans au plus une paire (`add_at_most_one`), et on maximise le gain en km diminué de `0,1 × écart des rendez-vous`.
+2. **Planning des tournées.** Chaque tournée (1 ou 2 points) est planifiée sur le quai comme dans la version 6 : arrivée `a`, début de déchargement `s`, attente `w`, retard `r`. Une tournée de 2 points décharge pendant `2 × delta`. Un rendez-vous peut être reprogrammé (booléen `repro`) : le retard autorisé passe alors de 20 à 500 min, mais l'arrivée est imposée. L'objectif est `attente + 0,01 × retard`.
+
+**Résultats** (Q = 1) :
+
+| Étape | Statut | Résultat |
+|---|---|---|
+| 1 — paires | OPTIMAL | 4 paires : p3+p11, p4+p6, p8+p15, p13+p10 → 12 tournées pour 16 points, **27,1 km économisés** |
+| 2 — planning | OPTIMAL | attente totale **130 min**, retard total **386 min** (objectif 133,86) |
+
+Les totaux sont identiques à ceux de la version PuLP. Le détail des horaires par tournée peut varier d'une exécution à l'autre (plusieurs plannings ont le même objectif optimal), mais pas les totaux.
+
+**Limites :**
+- Une tournée compte au plus 2 points.
+- Les seuils (8 km, 50 min) et le poids 0,1 sont choisis à la main.
+- Pour deux points d'une même commune, la distance est un minorant (parfois 0,1 km) : la mutualisation est alors optimiste.
+
+---
+
 ## Récapitulatif des résultats
 
 | Version | Fichier | Q = 1 | Q = 2 | Q = 3 |
@@ -231,6 +258,7 @@ python entrepot.py                  # version 3, affiche un tableau
 python entrepot_avec_formalite.py   # version 4, affiche un tableau
 python version5.py                  # version 5, INFEASIBLE à Q = 1 (affiche quand même un tableau sans sens)
 python version6.py                  # version 6, affiche tableau + retard total + nombre de camions en retard
+python mutualisation.py             # extension : choix des paires, puis planning des tournées (lit distances_inter_points.csv)
 ```
 
 Le nombre de quais se règle en modifiant la ligne `Q = …` dans le script. Valeurs actuelles : `Q = 1` dans tous les scripts.
@@ -249,6 +277,8 @@ Le nombre de quais se règle en modifiant la ligne `Q = …` dans le script. Val
 ├── entrepot_avec_formalite.py   # V4 : formalité comptée dans l'occupation du quai
 ├── version5.py                  # V5 : déchargement au plus tôt à HRDV (infaisable à Q = 1)
 ├── version6.py                  # V6 : retard autorisé, fortement pénalisé
+├── mutualisation.py             # extension : paires de points regroupées, puis planning des tournées
+├── distances_inter_points.csv   # distances (km) entre les 16 points, utilisées par mutualisation.py
 ├── ALGORITHME.md                # description détaillée du modèle et des versions
 ├── requirements.txt
 └── README.md
